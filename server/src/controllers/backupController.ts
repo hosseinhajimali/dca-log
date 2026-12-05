@@ -2,6 +2,7 @@ import { Response, NextFunction } from 'express';
 import { prisma } from '../lib/prisma';
 import { AuthRequest } from '../types';
 import { normalizeCoingeckoId } from '../lib/coingecko';
+import { safeIntervalDays, safeScheduledTime } from '../lib/scheduleInput';
 
 // ─── DOWNLOAD ────────────────────────────────────────────────────────────────
 
@@ -152,7 +153,7 @@ export async function restoreBackup(req: AuthRequest, res: Response, next: NextF
 
       if (dcaPlans.length)
         await tx.dcaPlan.createMany({ data: dcaPlans.map((r: Record<string, unknown>) =>
-          cleanRow(r, { id: planIdMap.get(r.id as string), userId, assetId: r.assetId ? assetIdMap.get(r.assetId as string) ?? null : null })) });
+          cleanRow(r, { id: planIdMap.get(r.id as string), userId, assetId: r.assetId ? assetIdMap.get(r.assetId as string) ?? null : null, scheduledTime: safeScheduledTime(r.scheduledTime), intervalDays: safeIntervalDays(r.intervalDays) })) });
 
       if (allocations.length)
         await tx.planAllocation.createMany({ data: allocations.map((r: Record<string, unknown>) =>

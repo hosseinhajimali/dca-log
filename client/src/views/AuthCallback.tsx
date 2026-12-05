@@ -18,13 +18,16 @@ export default function AuthCallback() {
     ran.current = true;
 
     // The server puts the token in the fragment so it never leaves the browser.
-    const token = new URLSearchParams(window.location.hash.slice(1)).get('token');
+    const fragment = new URLSearchParams(window.location.hash.slice(1));
+    const token = fragment.get('token');
+    const nonce = sessionStorage.getItem('dcalog_oauth_nonce');
+    sessionStorage.removeItem('dcalog_oauth_nonce');
     const error = new URLSearchParams(window.location.search).get('error');
     // Drop it from the address bar and history.
     if (token) window.history.replaceState(null, '', window.location.pathname);
 
-    if (error || !token) {
-      router.replace('/login?error=' + (error || 'auth_failed'));
+    if (error || !token || !nonce || fragment.get('cn') !== nonce) {
+      router.replace('/login?error=' + encodeURIComponent(error || 'auth_failed'));
       return;
     }
 

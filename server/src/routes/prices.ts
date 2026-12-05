@@ -14,7 +14,7 @@ const refreshLimiter = rateLimit({
   message: { success: false, error: 'Too many refreshes, please try again later' },
 });
 
-router.get('/', getPrices);
+router.get('/', requireAuth, getPrices);
 router.post('/refresh', refreshLimiter, requireAuth, refreshPrices);
 router.get('/exchange-rates', getExchangeRates);
 router.get('/fear-greed', getFearGreed);

@@ -1,4 +1,5 @@
 import { Response, NextFunction } from 'express';
+import { createHash } from 'crypto';
 import jwt from 'jsonwebtoken';
 import { AuthRequest } from '../types';
 import { AppError } from './errorHandler';
@@ -16,8 +17,9 @@ export async function requireAuth(req: AuthRequest, _res: Response, next: NextFu
   const token = authHeader.split(' ')[1];
 
   let userId: string | undefined;
+  let version: string | undefined;
   try {
-    userId = (jwt.verify(token, JWT_SECRET) as { userId?: string }).userId;
+    ({ userId, v: version } = jwt.verify(token, JWT_SECRET) as { userId?: string; v?: string });
   } catch {
     return next(new AppError(401, 'Invalid or expired token'));
   }
@@ -25,8 +27,12 @@ export async function requireAuth(req: AuthRequest, _res: Response, next: NextFu
 
   // A token stays valid for days, so check that its account still exists.
   try {
-    const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true } });
+    const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, passwordHash: true } });
     if (!user) return next(new AppError(401, 'Account no longer exists'));
+    // Changing or removing the password ends every earlier session.
+    if (version !== sessionVersion(user.passwordHash)) {
+      return next(new AppError(401, 'Session expired, please sign in again'));
+    }
   } catch (err) {
     return next(err);
   }
@@ -44,8 +50,12 @@ export async function requireAdmin(req: AuthRequest, _res: Response, next: NextF
   next();
 }
 
-export function signToken(userId: string): string {
-  return jwt.sign({ userId }, JWT_SECRET, {
+function sessionVersion(passwordHash: string | null | undefined): string {
+  return createHash('sha256').update(passwordHash ?? '').digest('hex').slice(0, 16);
+}
+
+export function signToken(userId: string, passwordHash: string | null = null): string {
+  return jwt.sign({ userId, v: sessionVersion(passwordHash) }, JWT_SECRET, {
     expiresIn: (process.env.JWT_EXPIRES_IN || '7d') as jwt.SignOptions['expiresIn'],
   });
 }

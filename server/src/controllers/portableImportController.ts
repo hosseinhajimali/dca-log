@@ -3,6 +3,7 @@ import { AssetType, DcaFrequency, GoalType, RuleStrategyType } from '@prisma/cli
 import { prisma } from '../lib/prisma';
 import { AuthRequest } from '../types';
 import { normalizeCoingeckoId } from '../lib/coingecko';
+import { safeIntervalDays, safeScheduledTime } from '../lib/scheduleInput';
 
 const VALID_ASSET_TYPES  = new Set<string>(['CRYPTO','METAL','STOCK','ETF','OTHER']);
 const VALID_FREQUENCIES  = new Set<string>(['DAILY','WEEKLY','BIWEEKLY','MONTHLY','CUSTOM']);
@@ -25,10 +26,6 @@ function toFrequency(v: unknown): DcaFrequency {
 function toGoalType(v: unknown): GoalType {
   const s = String(v ?? '').toUpperCase();
   return (VALID_GOAL_TYPES.has(s) ? s : 'ACCUMULATION') as GoalType;
-}
-function orUndef(v: unknown): string | undefined {
-  if (v === null || v === undefined || v === '') return undefined;
-  return String(v);
 }
 
 // ─── Portable Import (v2 custom export format) ───────────────────────────────
@@ -115,12 +112,12 @@ export async function portableImport(req: AuthRequest, res: Response, next: Next
             userId,
             name:          (p.name as string) || null,
             frequency:     toFrequency(p.frequency),
-            intervalDays:  p.intervalDays != null ? Number(p.intervalDays) : null,
+            intervalDays:  safeIntervalDays(p.intervalDays),
             amountUsd:     Number(p.amountUsd) || 0,
             isActive:      (p.isActive as boolean) ?? true,
             startDate:     p.startDate ? new Date(p.startDate as string) : new Date(),
             endDate:       p.endDate   ? new Date(p.endDate as string)   : null,
-            scheduledTime: orUndef(p.scheduledTime),
+            scheduledTime: safeScheduledTime(p.scheduledTime),
             notes:         (p.notes as string) || null,
           },
         });

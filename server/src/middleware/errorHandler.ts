@@ -31,7 +31,7 @@ export function errorHandler(
   }
 
   console.error('[Server Error]', err);
-  const isDev = process.env.NODE_ENV !== 'production';
+  const isDev = process.env.NODE_ENV === 'development';
   res.status(500).json({
     success: false,
     error: isDev ? String((err as Error).message ?? 'Internal server error') : 'Internal server error',

@@ -1,4 +1,5 @@
-import { Router, Request, Response } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
+import { startOAuthState, finishOAuthState } from '../lib/oauthState';
 import rateLimit from 'express-rate-limit';
 import passport, { googleEnabled } from '../services/passport';
 import { register, login, getMe, updateMe, changePassword, deleteMe, getAuthConfig, localSession } from '../controllers/authController';
@@ -32,18 +33,25 @@ router.post('/change-password', accountLimiter, requireAuth, changePassword);
 
 // ── Google OAuth (only when configured) ─────────────────────────────────────
 if (googleEnabled) {
-  router.get(
-    '/google',
-    passport.authenticate('google', { scope: ['profile', 'email'], session: false })
-  );
+  router.get('/google', (req: Request, res: Response, next: NextFunction) => {
+    const state = startOAuthState(req, res);
+    if (!state) return res.redirect(`${CLIENT_ORIGIN}/login?error=google_failed`);
+    passport.authenticate('google', { scope: ['profile', 'email'], session: false, state })(req, res, next);
+  });
 
   router.get(
     '/google/callback',
+    (req: Request, res: Response, next: NextFunction) => {
+      const clientNonce = finishOAuthState(req, res);
+      if (!clientNonce) return res.redirect(`${CLIENT_ORIGIN}/login?error=google_failed`);
+      res.locals.clientNonce = clientNonce;
+      next();
+    },
     passport.authenticate('google', { session: false, failureRedirect: `${CLIENT_ORIGIN}/login?error=google_failed` }),
     (req: Request, res: Response) => {
       const { token } = req.user as { userId: string; token: string };
       // In the fragment, the token never reaches server logs or Referer headers.
-      res.redirect(`${CLIENT_ORIGIN}/auth/callback#token=${token}`);
+      res.redirect(`${CLIENT_ORIGIN}/auth/callback#token=${token}&cn=${res.locals.clientNonce}`);
     }
   );
 } else {

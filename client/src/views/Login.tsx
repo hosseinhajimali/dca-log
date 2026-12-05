@@ -93,7 +93,10 @@ export default function Login() {
     // In production without a separate API URL, the API is served from this origin.
     const apiUrl = process.env.NEXT_PUBLIC_API_URL
       || (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:3001');
-    window.location.href = `${apiUrl}/api/auth/google`;
+    // Remembered for this tab, so the callback page only accepts our own sign-in.
+    const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+    sessionStorage.setItem('dcalog_oauth_nonce', nonce);
+    window.location.href = `${apiUrl}/api/auth/google?cn=${nonce}`;
   };
 
   // Don't flash the login form while we check for local mode or while redirecting.

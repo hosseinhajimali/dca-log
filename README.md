@@ -151,3 +151,9 @@ UPDATE users SET is_admin = true WHERE email = 'you@example.com';
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+## Network access
+
+In local mode there is no login, so the app and API listen on `127.0.0.1` only, and Postgres is published on `127.0.0.1` only (run `npm run db:up` once to apply that to an existing container).
+
+To reach the app from your phone over Tailscale, bind the web app to your Tailscale address: `DEV_HOST=<tailscale-ip> npm run dev:host`. It is then reached at that address, on the computer too. Without `DEV_HOST`, `dev:host` listens on every network interface, and anyone on the same network gets in.

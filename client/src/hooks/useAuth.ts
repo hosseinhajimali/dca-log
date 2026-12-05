@@ -53,7 +53,9 @@ export function useUpdateProfile() {
 export function useChangePassword() {
   return useMutation({
     mutationFn: async (data: { currentPassword: string; newPassword: string }) => {
-      await api.post('/auth/change-password', data);
+      const res = await api.post<{ data: { token: string } }>('/auth/change-password', data);
+      const { user, setAuth } = useStore.getState();
+      if (user) setAuth(user, res.data.data.token);
     },
   });
 }

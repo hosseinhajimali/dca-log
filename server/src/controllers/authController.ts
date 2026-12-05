@@ -75,7 +75,7 @@ export async function register(req: Request, res: Response, next: NextFunction) 
       select: { id: true, email: true, name: true, currency: true, avatar: true, theme: true, isAdmin: true, monthlyDisposableIncome: true, createdAt: true },
     });
 
-    const token = signToken(user.id);
+    const token = signToken(user.id, passwordHash);
     res.status(201).json({ success: true, data: { user, token } });
   } catch (err) {
     next(err);
@@ -101,7 +101,7 @@ export async function login(req: Request, res: Response, next: NextFunction) {
     const valid = await bcrypt.compare(password, user.passwordHash);
     if (!valid) return next(new AppError(401, 'Invalid credentials'));
 
-    const token = signToken(user.id);
+    const token = signToken(user.id, user.passwordHash);
     const { passwordHash: _, googleId: __, ...safeUser } = user;
     res.json({ success: true, data: { user: safeUser, token } });
   } catch (err) {
@@ -169,7 +169,8 @@ export async function changePassword(req: Request & { userId?: string }, res: Re
     const passwordHash = await bcrypt.hash(body.data.newPassword, 12);
     await prisma.user.update({ where: { id: req.userId }, data: { passwordHash } });
 
-    res.json({ success: true, message: 'Password updated' });
+    // Other sessions are now invalid; this one continues with a new token.
+    res.json({ success: true, message: 'Password updated', data: { token: signToken(user.id, passwordHash) } });
   } catch (err) {
     next(err);
   }

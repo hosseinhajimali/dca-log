@@ -3,8 +3,8 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "dev:host": "next dev -H 0.0.0.0",
+    "dev": "next dev -H 127.0.0.1",
+    "dev:host": "node scripts/dev-host.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "next lint"

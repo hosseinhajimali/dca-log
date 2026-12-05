@@ -36,7 +36,7 @@ if (googleEnabled) {
           // `false` sends the browser to failureRedirect instead of a raw error.
           if (!user) return done(null, false);
 
-          return done(null, { userId: user.id, token: signToken(user.id) });
+          return done(null, { userId: user.id, token: signToken(user.id, user.passwordHash) });
         } catch (err) {
           return done(err as Error);
         }

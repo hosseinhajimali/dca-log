@@ -44,6 +44,8 @@ interface CachedHistory {
 }
 
 const historyCache = new Map<string, CachedHistory>();
+// Concurrent requests for an uncached pair share one download.
+const pending = new Map<string, Promise<PriceSeries>>();
 
 /** Resolve a user asset symbol to a Binance pair string (e.g. BTC → BTCUSDT). */
 export function toBinancePair(symbol: string): string {
@@ -165,7 +167,12 @@ export async function getHistoricalPrices(symbol: string): Promise<PriceSeries> 
     return cached.prices;
   }
 
-  const prices = await fetchAllCandles(pair);
+  let download = pending.get(pair);
+  if (!download) {
+    download = fetchAllCandles(pair).finally(() => pending.delete(pair));
+    pending.set(pair, download);
+  }
+  const prices = await download;
   historyCache.set(pair, { prices, fetchedAt: now });
 
   console.log(`[HistoricalPriceService] Cached ${prices.length} daily candles for ${pair}`);

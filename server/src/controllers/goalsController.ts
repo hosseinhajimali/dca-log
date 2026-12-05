@@ -2,6 +2,7 @@ import { Response, NextFunction } from 'express';
 import { prisma } from '../lib/prisma';
 import { AuthRequest } from '../types';
 import { assertOwnsAsset } from '../lib/ownership';
+import { createGoalSchema, updateGoalSchema } from '../lib/goalInput';
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
@@ -158,12 +159,12 @@ export async function listGoals(req: AuthRequest, res: Response, next: NextFunct
 export async function createGoal(req: AuthRequest, res: Response, next: NextFunction) {
   try {
     const userId = req.userId!;
-    const { type, name, notes, assetId, targetQty, targetValue, targetMonthlyAmount, startDate, deadline } = req.body;
-
-    if (!type || !name) {
-      res.status(400).json({ success: false, error: 'type and name are required' });
+    const body = createGoalSchema.safeParse(req.body);
+    if (!body.success) {
+      res.status(400).json({ success: false, error: `${body.error.errors[0].path.join('.')}: ${body.error.errors[0].message}` });
       return;
     }
+    const { type, name, notes, assetId, targetQty, targetValue, targetMonthlyAmount, startDate, deadline } = body.data;
 
     if (assetId) await assertOwnsAsset(userId, assetId);
 
@@ -202,7 +203,12 @@ export async function updateGoal(req: AuthRequest, res: Response, next: NextFunc
       return;
     }
 
-    const { name, notes, assetId, targetQty, targetValue, targetMonthlyAmount, startDate, deadline, isCompleted } = req.body;
+    const body = updateGoalSchema.safeParse(req.body);
+    if (!body.success) {
+      res.status(400).json({ success: false, error: `${body.error.errors[0].path.join('.')}: ${body.error.errors[0].message}` });
+      return;
+    }
+    const { name, notes, assetId, targetQty, targetValue, targetMonthlyAmount, startDate, deadline, isCompleted } = body.data;
 
     if (assetId) await assertOwnsAsset(userId, assetId);
 

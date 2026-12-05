@@ -23,7 +23,10 @@ type SortableField = (typeof SORTABLE_FIELDS)[number];
 export async function getTransactions(req: AuthRequest & { query: TransactionQuery }, res: Response, next: NextFunction) {
   try {
     const { assetId, from, to, type, page = '1', limit = '50', sortBy = 'purchasedAt', sortOrder = 'desc' } = req.query;
-    const skip = (parseInt(page) - 1) * parseInt(limit);
+    const pageNumber = Math.max(parseInt(page) || 1, 1);
+    // Exports ask for 10000 rows at once.
+    const pageSize = Math.min(Math.max(parseInt(limit) || 50, 1), 10_000);
+    const skip = (pageNumber - 1) * pageSize;
 
     // Validate sort field to prevent injection
     const safeSortBy: SortableField = SORTABLE_FIELDS.includes(sortBy as SortableField)
@@ -47,7 +50,7 @@ export async function getTransactions(req: AuthRequest & { query: TransactionQue
         include: { asset: true, dcaPlan: { select: { id: true, name: true } } },
         orderBy: { [safeSortBy]: safeOrder },
         skip,
-        take: parseInt(limit),
+        take: pageSize,
       }),
       prisma.transaction.count({ where }),
     ]);
@@ -55,7 +58,7 @@ export async function getTransactions(req: AuthRequest & { query: TransactionQue
     res.json({
       success: true,
       data: transactions,
-      meta: { total, page: parseInt(page), limit: parseInt(limit) },
+      meta: { total, page: pageNumber, limit: pageSize },
     });
   } catch (err) {
     next(err);

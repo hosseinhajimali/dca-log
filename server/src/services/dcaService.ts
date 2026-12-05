@@ -1,4 +1,5 @@
 import { DcaFrequency } from '@prisma/client';
+import { safeScheduledTime } from '../lib/scheduleInput';
 
 export function applyScheduledTime(date: Date, scheduledTime: string): Date {
   const [hours, minutes] = scheduledTime.split(':').map(Number);
@@ -13,7 +14,8 @@ export function computeNextPurchaseDate(
   intervalDays?: number | null,
   scheduledTime?: string | null
 ): Date {
-  const time = scheduledTime ?? '08:00';
+  // Rows stored before validation may hold anything.
+  const time = safeScheduledTime(scheduledTime);
   const next = new Date(from);
 
   // Apply the scheduled time to the start date

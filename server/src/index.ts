@@ -6,6 +6,8 @@ import { router } from './routes';
 import { errorHandler } from './middleware/errorHandler';
 import { startCronJobs } from './services/cronService';
 import { CLIENT_ORIGIN, configProblems, trustProxySetting } from './lib/config';
+import { isTrustedHost, listenHost } from './lib/hosts';
+import { LOCAL_MODE } from './lib/localMode';
 
 const problems = configProblems();
 if (problems.length) {
@@ -20,6 +22,17 @@ const trustProxy = trustProxySetting(process.env.TRUST_PROXY);
 if (trustProxy !== undefined) app.set('trust proxy', trustProxy);
 
 // Middleware
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  if (LOCAL_MODE && !isTrustedHost(req.headers.host ?? '')) {
+    res.status(403).json({ success: false, error: 'Untrusted host' });
+    return;
+  }
+  next();
+});
 app.use(cors({ origin: CLIENT_ORIGIN, credentials: true }));
 // Backup routes parse their own, larger bodies after checking the token.
 const parseJson = express.json();
@@ -35,10 +48,15 @@ app.use('/api', router);
 // Error handler (must be last)
 app.use(errorHandler);
 
-app.listen(PORT, () => {
+const HOST = listenHost();
+
+const onListen = () => {
   console.log(`\n🚀 DCAlog server running on http://localhost:${PORT}`);
   console.log(`   Environment: ${process.env.NODE_ENV || 'development'}\n`);
   startCronJobs();
-});
+};
+
+if (HOST) app.listen(Number(PORT), HOST, onListen);
+else app.listen(PORT, onListen);
 
 export default app;
