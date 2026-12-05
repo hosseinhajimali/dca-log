@@ -120,6 +120,18 @@ export default function FearGreedWidget({ hasCrypto }: { hasCrypto?: boolean }) 
       <div className="flex items-center gap-1.5 mb-4">
         <h2 className="text-sm font-semibold text-gray-300">Fear &amp; Greed Index</h2>
         <InfoTooltip content={TOOLTIP_TEXT} />
+        <p className="ml-auto pl-3 text-xs text-gray-600 text-right">
+          Source:{' '}
+          <a
+            href="https://alternative.me/crypto/fear-and-greed-index/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline hover:text-gray-400"
+          >
+            alternative.me
+          </a>
+          {' '}· updates daily
+        </p>
       </div>
 
       <div className="flex flex-col lg:flex-row items-center gap-6">
@@ -165,18 +177,6 @@ export default function FearGreedWidget({ hasCrypto }: { hasCrypto?: boolean }) 
             <span className="text-5xl font-bold font-mono" style={{ color }}>{current}</span>
             <p className="text-sm font-semibold mt-1" style={{ color }}>{label}</p>
             <p className="text-xs text-gray-600 mt-0.5">{updatedDate}</p>
-            <p className="text-xs text-gray-600 mt-0.5">
-              Source:{' '}
-              <a
-                href="https://alternative.me/crypto/fear-and-greed-index/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="underline hover:text-gray-400"
-              >
-                alternative.me
-              </a>
-              {' '}· updates daily
-            </p>
           </div>
         </div>
 
