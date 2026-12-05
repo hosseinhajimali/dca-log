@@ -165,6 +165,18 @@ export default function FearGreedWidget({ hasCrypto }: { hasCrypto?: boolean }) 
             <span className="text-5xl font-bold font-mono" style={{ color }}>{current}</span>
             <p className="text-sm font-semibold mt-1" style={{ color }}>{label}</p>
             <p className="text-xs text-gray-600 mt-0.5">{updatedDate}</p>
+            <p className="text-xs text-gray-600 mt-0.5">
+              Source:{' '}
+              <a
+                href="https://alternative.me/crypto/fear-and-greed-index/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline hover:text-gray-400"
+              >
+                alternative.me
+              </a>
+              {' '}· updates daily
+            </p>
           </div>
         </div>
 
