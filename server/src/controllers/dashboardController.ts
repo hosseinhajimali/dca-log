@@ -1,7 +1,7 @@
 import { Response, NextFunction } from 'express';
 import { prisma } from '../lib/prisma';
 import { AuthRequest } from '../types';
-import { fetchAndCachePrices } from '../services/priceService';
+import { isStale, refreshStalePrices } from '../services/priceFreshness';
 import { computeNextPurchaseDate } from '../services/dcaService';
 import { maybeNotify } from '../services/notificationService';
 import { matchBuyRow, drawdownPct } from '../services/ruleEvaluation';
@@ -20,16 +20,27 @@ export async function getDashboardStats(req: AuthRequest, res: Response, next: N
     // All assets with their price cache
     const assets = await prisma.asset.findMany({ where: { userId } });
     const symbols = assets.map((a) => a.symbol);
-    const prices = await prisma.priceCache.findMany({
-      where: { symbol: { in: symbols } },
-    });
-    const cachedSymbols = new Set(prices.map((p) => p.symbol));
-    const missingSymbols = symbols.filter((s) => !cachedSymbols.has(s));
+    const readPrices = () => prisma.priceCache.findMany({ where: { symbol: { in: symbols } } });
+    const staleAmong = (rows: { symbol: string; fetchedAt: Date }[]) => {
+      const fetched = new Map(rows.map((p) => [p.symbol, p.fetchedAt]));
+      return symbols.filter((s) => isStale(fetched.get(s)));
+    };
 
-    // If any asset has no cached price, trigger a background refresh (don't await, respond fast)
-    if (missingSymbols.length > 0) {
-      fetchAndCachePrices(missingSymbols).catch(console.error);
+    // The cron misses runs while the machine sleeps, so catch up before answering.
+    let prices = await readPrices();
+    const outdated = staleAmong(prices);
+    if (outdated.length > 0) {
+      await refreshStalePrices(outdated);
+      prices = await readPrices();
     }
+
+    // Age of the oldest price shown. Assets that never had a price are not
+    // reported as stale; they have no value to be wrong about.
+    const pricesUpdatedAt = prices.length
+      ? new Date(Math.min(...prices.map((p) => p.fetchedAt.getTime()))).toISOString()
+      : null;
+    const cached = new Set(prices.map((p) => p.symbol));
+    const staleSymbols = staleAmong(prices).filter((s) => cached.has(s));
 
     const priceMap = new Map(prices.map((p) => [p.symbol, p.priceUsd]));
 
@@ -228,7 +239,8 @@ export async function getDashboardStats(req: AuthRequest, res: Response, next: N
         activePlans,
         activePlanList,
         monthlyData,
-        lastUpdated: new Date().toISOString(),
+        pricesUpdatedAt,
+        staleSymbols,
       },
     });
   } catch (err) {

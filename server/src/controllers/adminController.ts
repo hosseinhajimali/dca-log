@@ -2,6 +2,7 @@ import { Response, NextFunction } from 'express';
 import { FeedbackCategory } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { AuthRequest } from '../types';
+import { deleteUserAndData } from '../lib/users';
 
 // ─── GET /admin/users ─────────────────────────────────────────────────────────
 export async function getUsers(req: AuthRequest, res: Response, next: NextFunction) {
@@ -21,24 +22,9 @@ export async function getUsers(req: AuthRequest, res: Response, next: NextFuncti
 }
 
 // ─── PATCH /admin/users/:id/disable ──────────────────────────────────────────
-// We repurpose isAdmin=false as "not disabled" and add a soft-disable via
-// a future isDisabled field. For now we just delete their sessions by
-// invalidating, simplest approach: we can't truly disable without a flag.
-// So let's just mark them for now with a workaround: flip a note in the name.
-// Actually, the cleanest approach without a new migration is to just expose
-// delete. We'll keep disable as a no-op stub and note it requires a migration.
-export async function disableUser(req: AuthRequest, res: Response, next: NextFunction) {
-  try {
-    const { id } = req.params;
-    if (id === req.userId) {
-      res.status(400).json({ success: false, error: 'Cannot disable your own account' });
-      return;
-    }
-    // Stub: will be wired to isDisabled field once added to schema
-    res.json({ success: true, message: 'User disabled (stub, add isDisabled to schema)' });
-  } catch (err) {
-    next(err);
-  }
+// Not implemented: it needs an isDisabled column. Say so instead of reporting success.
+export async function disableUser(_req: AuthRequest, res: Response) {
+  res.status(501).json({ success: false, error: 'Disabling users is not supported yet' });
 }
 
 // ─── DELETE /admin/users/:id ──────────────────────────────────────────────────
@@ -49,7 +35,12 @@ export async function deleteUser(req: AuthRequest, res: Response, next: NextFunc
       res.status(400).json({ success: false, error: 'Cannot delete your own account' });
       return;
     }
-    await prisma.user.delete({ where: { id: id as string } });
+    const user = await prisma.user.findUnique({ where: { id: id as string }, select: { id: true } });
+    if (!user) {
+      res.status(404).json({ success: false, error: 'User not found' });
+      return;
+    }
+    await deleteUserAndData(user.id);
     res.json({ success: true });
   } catch (err) {
     next(err);

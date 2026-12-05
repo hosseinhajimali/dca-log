@@ -41,7 +41,8 @@ export function computeNextPurchaseDate(
         next.setMonth(next.getMonth() + 1);
         break;
       case 'CUSTOM':
-        next.setDate(next.getDate() + (intervalDays ?? 30));
+        // Imported data is not validated: 0 or a negative step would never end.
+        next.setDate(next.getDate() + Math.min(Math.max(Math.floor(intervalDays || 30), 1), 3650));
         break;
     }
   }

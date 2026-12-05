@@ -2,11 +2,96 @@
 
 import { useState, useRef } from 'react';
 import { useStore } from '@/store/useStore';
-import { useUpdateProfile, useChangePassword } from '@/hooks/useAuth';
+import { useUpdateProfile, useChangePassword, useDeleteAccount } from '@/hooks/useAuth';
 import { Avatar, AVATAR_LIST, AvatarId } from '@/components/ui/Avatar';
 import { toast } from '@/lib/toast';
 
 const INPUT = 'w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2.5 text-sm text-gray-100 placeholder-gray-600 focus:outline-none focus:border-brand-500 disabled:opacity-50';
+
+// The shared account of single-user mode (see server/src/lib/localMode.ts).
+const LOCAL_USER_EMAIL = 'local@dcalog.local';
+
+function DeleteAccount({ email }: { email: string }) {
+  const deleteAccount = useDeleteAccount();
+  const [open, setOpen] = useState(false);
+  const [confirmEmail, setConfirmEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+
+  const matches = confirmEmail.trim().toLowerCase() === email.toLowerCase();
+
+  const handleDelete = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    try {
+      await deleteAccount.mutateAsync({ confirmEmail, password: password || undefined });
+      toast('Account deleted');
+    } catch (err: unknown) {
+      setError(
+        (err as { response?: { data?: { error?: string } } })?.response?.data?.error
+          || 'Something went wrong'
+      );
+    }
+  };
+
+  return (
+    <section className="bg-gray-900 border border-red-500/20 rounded-xl p-5 space-y-4">
+      <div>
+        <h2 className="text-sm font-semibold text-red-400">Delete Account</h2>
+        <p className="text-xs text-gray-500 mt-0.5">
+          Permanently removes your account, assets, plans, transactions, goals and feedback. This cannot be undone.
+        </p>
+      </div>
+      {!open ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="text-sm font-medium px-5 py-2.5 rounded-lg border border-red-500/30 text-red-400 hover:bg-red-500/10 transition-colors"
+        >
+          Delete my account
+        </button>
+      ) : (
+        <form onSubmit={handleDelete} className="space-y-3">
+          <div>
+            <label className="block text-xs text-gray-400 mb-1.5">Type {email} to confirm</label>
+            <input type="email" required value={confirmEmail}
+              onChange={e => setConfirmEmail(e.target.value)}
+              placeholder={email} className={INPUT} />
+          </div>
+          <div>
+            <label className="block text-xs text-gray-400 mb-1.5">
+              Password (leave empty if you only sign in with Google)
+            </label>
+            <input type="password" value={password}
+              onChange={e => setPassword(e.target.value)}
+              placeholder="••••••••" className={INPUT} />
+          </div>
+          {error && (
+            <p className="text-sm text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">
+              {error}
+            </p>
+          )}
+          <div className="flex gap-2">
+            <button
+              type="submit"
+              disabled={!matches || deleteAccount.isPending}
+              className="bg-red-600 hover:bg-red-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-medium px-5 py-2.5 rounded-lg transition-colors"
+            >
+              {deleteAccount.isPending ? 'Deleting…' : 'Delete permanently'}
+            </button>
+            <button
+              type="button"
+              onClick={() => { setOpen(false); setConfirmEmail(''); setPassword(''); setError(''); }}
+              className="text-sm text-gray-400 hover:text-gray-200 px-4 py-2.5 rounded-lg border border-gray-700 transition-colors"
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+    </section>
+  );
+}
 
 // Centre-crop file to a 200×200 JPEG and return a data URL
 function cropToSquare(file: File): Promise<string> {
@@ -280,6 +365,8 @@ export default function Account() {
           </button>
         </form>
       </section>
+
+      {user?.email && user.email !== LOCAL_USER_EMAIL && <DeleteAccount email={user.email} />}
 
     </div>
   );

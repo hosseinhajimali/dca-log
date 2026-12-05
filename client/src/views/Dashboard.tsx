@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { createPortal } from 'react-dom';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -16,7 +17,7 @@ import { useStore } from '@/store/useStore';
 import { StatCard } from '@/components/ui/StatCard';
 import { InfoTooltip } from '@/components/ui/InfoTooltip';
 import { Badge } from '@/components/ui/Badge';
-import { useCurrencyFormatter, formatDate } from '@/lib/format';
+import { useCurrencyFormatter, formatDate, formatDateTime } from '@/lib/format';
 import FearGreedWidget from '@/components/ui/FearGreedWidget';
 import TransactionHeatmap from '@/components/TransactionHeatmap';
 import { ActivePlanSummary, Goal } from '@/types';
@@ -371,6 +372,12 @@ export default function Dashboard() {
   const router = useRouter();
   const theme = useStore((s) => s.theme);
   const user = useStore((s) => s.user);
+  // The stats request may have just refreshed prices, so reload the separate price query too.
+  const queryClient = useQueryClient();
+  const pricesUpdatedAt = data?.pricesUpdatedAt;
+  useEffect(() => {
+    if (pricesUpdatedAt) void queryClient.invalidateQueries({ queryKey: ['prices'] });
+  }, [pricesUpdatedAt, queryClient]);
   const isLight = theme === 'light' || (theme === 'system' && typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: light)').matches);
 
   if (isLoading) {
@@ -434,8 +441,13 @@ export default function Dashboard() {
       <div>
         <h1 className="text-xl md:text-2xl font-bold text-gray-100">Portfolio Overview</h1>
         <p className="text-sm text-gray-500 mt-1">
-          Last updated {formatDate(data.lastUpdated)} · {activePlans} active plan{activePlans !== 1 ? 's' : ''}
+          {data.pricesUpdatedAt ? `Prices from ${formatDateTime(data.pricesUpdatedAt)}` : 'No prices yet'} · {activePlans} active plan{activePlans !== 1 ? 's' : ''}
         </p>
+        {data.staleSymbols.length > 0 && (
+          <p role="status" className="text-xs text-amber-500 mt-1">
+            Prices for {data.staleSymbols.join(', ')} are out of date. Values and suggested buys may be wrong.
+          </p>
+        )}
       </div>
 
       {/* Empty state banner */}

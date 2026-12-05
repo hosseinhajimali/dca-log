@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { AuthRequest } from '../types';
 import { prisma } from '../lib/prisma';
 import { getHistoricalPrices } from '../services/historicalPriceService';
-import { advanceDate, findNearestPrice, round2 } from '../services/simulationUtils';
+import { advanceDate, findNearestPrice, parseSimulationRange, round2 } from '../services/simulationUtils';
 
 // ─── Query validation ─────────────────────────────────────────────────────────
 
@@ -48,13 +48,11 @@ export async function runSimulation(
       return res.status(422).json({ success: false, error: 'No historical price data returned.' });
     }
 
-    const startMs   = new Date(startDate).getTime();
-    const endMs     = endDate ? new Date(endDate).getTime() : Date.now();
-    const firstDataMs = prices[0][0];
-
-    if (startMs < firstDataMs) {
-      // Clamp silently to first available data point instead of erroring
+    const range = parseSimulationRange(startDate, endDate);
+    if (!range) {
+      return res.status(400).json({ success: false, error: 'Invalid date range.' });
     }
+    const { endMs } = range;
 
     // ── Generate buy dates ────────────────────────────────────────────────────
     const buyDates: Date[] = [];

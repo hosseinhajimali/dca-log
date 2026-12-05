@@ -102,9 +102,51 @@ From the repo root:
 | `npm run db:migrate` | Apply Prisma migrations |
 | `npm run db:studio` | Open Prisma Studio (visual DB browser) |
 
-## Optional: deploy it
+## Optional: host it for other people
 
-DCAlog also runs as a normal client plus server deployment. Host the Next.js client (for example on Vercel) and the Express server (for example on Render or any Node host), point `DATABASE_URL` at a hosted Postgres, set `LOCAL_MODE=false`, and configure `CLIENT_ORIGIN` and `NEXT_PUBLIC_API_URL` to your domains.
+DCAlog also runs as a normal client plus server deployment with open registration. Host the Next.js client and the Express server on any Node host and point `DATABASE_URL` at a Postgres database.
+
+Server environment:
+
+| Variable | Value |
+|---|---|
+| `NODE_ENV` | `production` |
+| `LOCAL_MODE` | `false` |
+| `JWT_SECRET` | output of `openssl rand -hex 32` |
+| `DATABASE_URL` | your Postgres connection string |
+| `CLIENT_ORIGIN` | public URL of the web app |
+| `TRUST_PROXY` | number of reverse proxies in front of the server, usually `1` |
+
+The server refuses to start if the secret is weak, `CLIENT_ORIGIN` is missing, or local mode is on.
+
+Client environment: if the API has its own domain, set `NEXT_PUBLIC_API_URL` to it before building. If a reverse proxy serves `/api` on the same domain as the web app, leave it unset.
+
+For Google sign-in, set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_CALLBACK_URL` (`<API URL>/api/auth/google/callback`).
+
+Install, build, migrate, start:
+
+```bash
+npm ci
+npm run build
+npm run db:migrate:prod --workspace=server
+npm run start --workspace=server
+npm run start --workspace=client
+```
+
+### Making yourself admin
+
+Register in the app, then run this against the database and reload the page. An Admin link appears in the sidebar.
+
+```sql
+UPDATE users SET is_admin = true WHERE email = 'you@example.com';
+```
+
+### Known limits
+
+- Email addresses are not verified and there is no password reset.
+- Changing a password does not sign out other sessions. Tokens expire after `JWT_EXPIRES_IN`.
+- Signing in with Google on an email that already has a password account links the two and removes the password.
+- Prices are cached per symbol for all users. For symbols outside the built-in list, the CoinGecko ID most users stored is used.
 
 ## License
 

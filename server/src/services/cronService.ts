@@ -2,6 +2,7 @@ import cron from 'node-cron';
 import { fetchAndCachePrices } from './priceService';
 import { prisma } from '../lib/prisma';
 import { dispatchAnnouncement } from '../controllers/announcementsController';
+import { computeNextPurchaseDate } from './dcaService';
 
 // How often all scheduled work runs, in minutes: price refresh, DCA reminders,
 // and announcements. Default is 5 minutes, which is fine for a local always-on
@@ -17,47 +18,54 @@ function getIntervalMinutes(): number {
 }
 
 // ─── DCA Reminder notifications ───────────────────────────────────────────────
-async function checkDcaReminders(windowMinutes: number): Promise<void> {
+export async function checkDcaReminders(windowMinutes: number): Promise<void> {
   const now = new Date();
   // Look back over a window slightly larger than the run interval so a plan
   // that became due between runs is not missed. The duplicate check below
   // prevents firing the same reminder twice across overlapping windows.
   const windowStart = new Date(now.getTime() - windowMinutes * 60 * 1000);
 
+  // Includes dates older than the window (e.g. the server was down), so they
+  // get moved forward and the plan can remind again.
   const duePlans = await prisma.dcaPlan.findMany({
-    where: {
-      isActive: true,
-      nextPurchaseDate: {
-        gte: windowStart,
-        lte: now,
-      },
-    },
+    where: { isActive: true, nextPurchaseDate: { lte: now } },
   });
 
   for (const plan of duePlans) {
-    // Avoid duplicate notifications: skip if one already exists within the window.
-    const existing = await prisma.notification.findFirst({
-      where: {
-        userId: plan.userId,
-        type: 'DCA_REMINDER',
-        createdAt: { gte: windowStart },
-        metadata: { path: ['planId'], equals: plan.id },
-      },
-    });
+    const dueAt = plan.nextPurchaseDate!;
 
-    if (!existing) {
-      const planName = plan.name || 'your DCA plan';
-      await prisma.notification.create({
-        data: {
+    if (dueAt >= windowStart) {
+      // Avoid duplicate notifications: skip if one already exists within the window.
+      const existing = await prisma.notification.findFirst({
+        where: {
           userId: plan.userId,
           type: 'DCA_REMINDER',
-          title: 'DCA Reminder',
-          message: `Time to make your scheduled purchase for "${planName}".`,
-          metadata: { planId: plan.id },
+          createdAt: { gte: windowStart },
+          metadata: { path: ['planId'], equals: plan.id },
         },
       });
-      console.log(`[Cron] DCA reminder sent for plan ${plan.id}`);
+
+      if (!existing) {
+        const planName = plan.name || 'your DCA plan';
+        await prisma.notification.create({
+          data: {
+            userId: plan.userId,
+            type: 'DCA_REMINDER',
+            title: 'DCA Reminder',
+            message: `Time to make your scheduled purchase for "${planName}".`,
+            metadata: { planId: plan.id },
+          },
+        });
+        console.log(`[Cron] DCA reminder sent for plan ${plan.id}`);
+      }
     }
+
+    await prisma.dcaPlan.update({
+      where: { id: plan.id },
+      data: {
+        nextPurchaseDate: computeNextPurchaseDate(dueAt, plan.frequency, plan.intervalDays, plan.scheduledTime),
+      },
+    });
   }
 }
 

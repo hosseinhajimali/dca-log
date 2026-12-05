@@ -2,6 +2,7 @@ import { Response, NextFunction } from 'express';
 import { AssetType, DcaFrequency, GoalType, RuleStrategyType } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { AuthRequest } from '../types';
+import { normalizeCoingeckoId } from '../lib/coingecko';
 
 const VALID_ASSET_TYPES  = new Set<string>(['CRYPTO','METAL','STOCK','ETF','OTHER']);
 const VALID_FREQUENCIES  = new Set<string>(['DAILY','WEEKLY','BIWEEKLY','MONTHLY','CUSTOM']);
@@ -68,7 +69,7 @@ export async function portableImport(req: AuthRequest, res: Response, next: Next
             symbol: sym,
             name:          String(a.name ?? sym),
             assetType:     toAssetType(a.assetType),
-            coingeckoId:   (a.coingeckoId as string) ?? null,
+            coingeckoId:   normalizeCoingeckoId(a.coingeckoId),
             color:         (a.color as string) ?? null,
             athOverride:   a.athOverride != null ? Number(a.athOverride) : null,
           },
@@ -208,7 +209,8 @@ export async function portableImport(req: AuthRequest, res: Response, next: Next
         }
         counts.sellRuleSets++;
       }
-    });
+    // Rows are inserted one by one: the 5 s default is too short on a hosted database.
+    }, { maxWait: 10_000, timeout: 60_000 });
 
     res.json({ success: true, data: { imported: counts } });
   } catch (err) {

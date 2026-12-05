@@ -1,19 +1,23 @@
 import { Router, Request, Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import passport, { googleEnabled } from '../services/passport';
-import { register, login, getMe, updateMe, changePassword, getAuthConfig, localSession } from '../controllers/authController';
+import { register, login, getMe, updateMe, changePassword, deleteMe, getAuthConfig, localSession } from '../controllers/authController';
 import { requireAuth } from '../middleware/auth';
+import { CLIENT_ORIGIN } from '../lib/config';
 
 const router = Router();
 
-// Max 10 auth attempts per IP per 15 minutes
-const authLimiter = rateLimit({
+// Max 10 attempts per IP per 15 minutes, counted separately for sign-in and for
+// the signed-in actions that check a password.
+const createAuthLimiter = () => rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 10,
   standardHeaders: true,
   legacyHeaders: false,
   message: { success: false, error: 'Too many attempts, please try again later' },
 });
+const authLimiter = createAuthLimiter();
+const accountLimiter = createAuthLimiter();
 
 // Public config + local-mode auto session (no auth required)
 router.get('/config', getAuthConfig);
@@ -23,11 +27,10 @@ router.post('/register', authLimiter, register);
 router.post('/login', authLimiter, login);
 router.get('/me', requireAuth, getMe);
 router.patch('/me', requireAuth, updateMe);
-router.post('/change-password', requireAuth, changePassword);
+router.delete('/me', accountLimiter, requireAuth, deleteMe);
+router.post('/change-password', accountLimiter, requireAuth, changePassword);
 
 // ── Google OAuth (only when configured) ─────────────────────────────────────
-const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
-
 if (googleEnabled) {
   router.get(
     '/google',
@@ -39,7 +42,8 @@ if (googleEnabled) {
     passport.authenticate('google', { session: false, failureRedirect: `${CLIENT_ORIGIN}/login?error=google_failed` }),
     (req: Request, res: Response) => {
       const { token } = req.user as { userId: string; token: string };
-      res.redirect(`${CLIENT_ORIGIN}/auth/callback?token=${token}`);
+      // In the fragment, the token never reaches server logs or Referer headers.
+      res.redirect(`${CLIENT_ORIGIN}/auth/callback#token=${token}`);
     }
   );
 } else {

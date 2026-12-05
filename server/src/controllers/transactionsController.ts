@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { AuthRequest, TransactionQuery } from '../types';
 import { AppError } from '../middleware/errorHandler';
+import { assertOwnsAsset, assertOwnsPlan } from '../lib/ownership';
 
 const txSchema = z.object({
   assetId: z.string().min(1),
@@ -69,10 +70,8 @@ export async function createTransaction(req: AuthRequest, res: Response, next: N
       return next(new AppError(400, `${e.path.join('.')}: ${e.message}`));
     }
 
-    const asset = await prisma.asset.findFirst({
-      where: { id: body.data.assetId, userId: req.userId },
-    });
-    if (!asset) return next(new AppError(404, 'Asset not found'));
+    await assertOwnsAsset(req.userId!, body.data.assetId);
+    if (body.data.dcaPlanId) await assertOwnsPlan(req.userId!, body.data.dcaPlanId);
 
     const tx = await prisma.transaction.create({
       data: {
@@ -96,6 +95,9 @@ export async function updateTransaction(req: AuthRequest, res: Response, next: N
 
     const body = txSchema.partial().safeParse(req.body);
     if (!body.success) return next(new AppError(400, body.error.errors[0].message));
+
+    if (body.data.assetId) await assertOwnsAsset(req.userId!, body.data.assetId);
+    if (body.data.dcaPlanId) await assertOwnsPlan(req.userId!, body.data.dcaPlanId);
 
     const updated = await prisma.transaction.update({
       where: { id: id as string },

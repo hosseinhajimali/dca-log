@@ -5,6 +5,7 @@ import { prisma } from '../lib/prisma';
 import { signToken } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
 import { LOCAL_MODE, LOCAL_USER_EMAIL } from '../lib/localMode';
+import { deleteUserAndData, findUserByEmail, normalizeEmail } from '../lib/users';
 
 // Fields safe to return to the client (no passwordHash / googleId).
 const SAFE_USER_SELECT = {
@@ -46,13 +47,13 @@ export async function localSession(_req: Request, res: Response, next: NextFunct
 }
 
 const registerSchema = z.object({
-  email: z.string().email(),
+  email: z.string().trim().email(),
   password: z.string().min(8, 'Password must be at least 8 characters'),
-  name: z.string().optional(),
+  name: z.string().max(100).optional(),
 });
 
 const loginSchema = z.object({
-  email: z.string().email(),
+  email: z.string().trim().email(),
   password: z.string().min(1),
 });
 
@@ -65,12 +66,12 @@ export async function register(req: Request, res: Response, next: NextFunction) 
 
     const { email, password, name } = body.data;
 
-    const existing = await prisma.user.findUnique({ where: { email } });
+    const existing = await findUserByEmail(email);
     if (existing) return next(new AppError(409, 'Email already registered'));
 
     const passwordHash = await bcrypt.hash(password, 12);
     const user = await prisma.user.create({
-      data: { email, passwordHash, name },
+      data: { email: normalizeEmail(email), passwordHash, name },
       select: { id: true, email: true, name: true, currency: true, avatar: true, theme: true, isAdmin: true, monthlyDisposableIncome: true, createdAt: true },
     });
 
@@ -90,7 +91,7 @@ export async function login(req: Request, res: Response, next: NextFunction) {
 
     const { email, password } = body.data;
 
-    const user = await prisma.user.findUnique({ where: { email } });
+    const user = await findUserByEmail(email);
     if (!user) return next(new AppError(401, 'Invalid credentials'));
 
     if (!user.passwordHash) {
@@ -169,6 +170,38 @@ export async function changePassword(req: Request & { userId?: string }, res: Re
     await prisma.user.update({ where: { id: req.userId }, data: { passwordHash } });
 
     res.json({ success: true, message: 'Password updated' });
+  } catch (err) {
+    next(err);
+  }
+}
+
+// Permanently removes the signed-in account and everything it owns.
+export async function deleteMe(req: Request & { userId?: string }, res: Response, next: NextFunction) {
+  try {
+    if (LOCAL_MODE) {
+      return next(new AppError(403, 'The local account cannot be deleted. Use "Clear all data" instead.'));
+    }
+
+    const schema = z.object({ confirmEmail: z.string(), password: z.string().optional() });
+    const body = schema.safeParse(req.body);
+    if (!body.success) return next(new AppError(400, 'Type your email address to confirm'));
+
+    const user = await prisma.user.findUnique({ where: { id: req.userId } });
+    if (!user) return next(new AppError(404, 'User not found'));
+
+    if (normalizeEmail(body.data.confirmEmail) !== normalizeEmail(user.email)) {
+      return next(new AppError(400, 'Email does not match your account'));
+    }
+
+    // Google-only accounts have no password to check.
+    if (user.passwordHash) {
+      const valid = await bcrypt.compare(body.data.password ?? '', user.passwordHash);
+      // 400, not 401: the client signs the user out on any 401.
+      if (!valid) return next(new AppError(400, 'Password is incorrect'));
+    }
+
+    await deleteUserAndData(user.id);
+    res.json({ success: true });
   } catch (err) {
     next(err);
   }

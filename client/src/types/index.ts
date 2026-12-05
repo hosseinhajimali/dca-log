@@ -206,7 +206,8 @@ export interface DashboardStats {
   activePlans: number;
   activePlanList: ActivePlanSummary[];
   monthlyData: { month: string; invested: number }[];
-  lastUpdated: string;
+  pricesUpdatedAt: string | null;
+  staleSymbols: string[];
 }
 
 export type GoalType = 'ACCUMULATION' | 'PORTFOLIO_VALUE' | 'INVESTMENT_COMMITMENT';

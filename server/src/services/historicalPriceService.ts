@@ -63,7 +63,7 @@ async function fetchAllCandles(pair: string): Promise<PriceSeries> {
 
   for (let i = 0; i < MAX_REQUESTS; i++) {
     const url =
-      `${BINANCE_BASE}/klines?symbol=${pair}&interval=1d&limit=${LIMIT}&startTime=${startTime}`;
+      `${BINANCE_BASE}/klines?symbol=${encodeURIComponent(pair)}&interval=1d&limit=${LIMIT}&startTime=${startTime}`;
 
     const resp = await fetch(url);
 
@@ -131,7 +131,7 @@ export async function checkPairAvailability(symbol: string): Promise<Availabilit
 
   let result: AvailabilityResult;
   try {
-    const url = `${BINANCE_BASE}/klines?symbol=${pair}&interval=1d&limit=1&startTime=0`;
+    const url = `${BINANCE_BASE}/klines?symbol=${encodeURIComponent(pair)}&interval=1d&limit=1&startTime=0`;
     const resp = await fetch(url);
 
     if (resp.status === 400) {

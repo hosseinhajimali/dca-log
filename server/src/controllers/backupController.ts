@@ -1,6 +1,7 @@
 import { Response, NextFunction } from 'express';
 import { prisma } from '../lib/prisma';
 import { AuthRequest } from '../types';
+import { normalizeCoingeckoId } from '../lib/coingecko';
 
 // ─── DOWNLOAD ────────────────────────────────────────────────────────────────
 
@@ -128,24 +129,26 @@ export async function restoreBackup(req: AuthRequest, res: Response, next: NextF
     for (const r of buyingRuleSets)  buySetIdMap.set(r.id as string, createId());
     for (const r of sellRuleSets)    sellSetIdMap.set(r.id as string, createId());
 
-    // Step 1 - wipe existing data in reverse FK order (committed before inserts)
-    await prisma.transaction.deleteMany({ where: { userId } });
-    await prisma.goal.deleteMany({ where: { userId } });
-    await prisma.planBuyingRuleSet.deleteMany({ where: { plan: { userId } } });
-    await prisma.planSellRuleSet.deleteMany({ where: { plan: { userId } } });
-    await prisma.planAllocation.deleteMany({ where: { plan: { userId } } });
-    await prisma.dcaPlan.deleteMany({ where: { userId } });
-    await prisma.buyingRuleSetRow.deleteMany({ where: { ruleSet: { userId } } });
-    await prisma.sellRuleSetRow.deleteMany({ where: { ruleSet: { userId } } });
-    await prisma.buyingRuleSet.deleteMany({ where: { userId } });
-    await prisma.sellRuleSet.deleteMany({ where: { userId } });
-    await prisma.asset.deleteMany({ where: { userId } });
-
-    // Step 2 - re-insert with remapped IDs in FK order
+    // Wipe and re-insert in one database transaction, so a bad backup file
+    // leaves the existing data untouched.
     await prisma.$transaction(async (tx) => {
+      // Step 1 - wipe existing data in reverse FK order
+      await tx.transaction.deleteMany({ where: { userId } });
+      await tx.goal.deleteMany({ where: { userId } });
+      await tx.planBuyingRuleSet.deleteMany({ where: { plan: { userId } } });
+      await tx.planSellRuleSet.deleteMany({ where: { plan: { userId } } });
+      await tx.planAllocation.deleteMany({ where: { plan: { userId } } });
+      await tx.dcaPlan.deleteMany({ where: { userId } });
+      await tx.buyingRuleSetRow.deleteMany({ where: { ruleSet: { userId } } });
+      await tx.sellRuleSetRow.deleteMany({ where: { ruleSet: { userId } } });
+      await tx.buyingRuleSet.deleteMany({ where: { userId } });
+      await tx.sellRuleSet.deleteMany({ where: { userId } });
+      await tx.asset.deleteMany({ where: { userId } });
+
+      // Step 2 - re-insert with remapped IDs in FK order
       if (assets.length)
         await tx.asset.createMany({ data: assets.map((r: Record<string, unknown>) =>
-          cleanRow(r, { id: assetIdMap.get(r.id as string), userId })) });
+          cleanRow(r, { id: assetIdMap.get(r.id as string), userId, coingeckoId: normalizeCoingeckoId(r.coingeckoId) })) });
 
       if (dcaPlans.length)
         await tx.dcaPlan.createMany({ data: dcaPlans.map((r: Record<string, unknown>) =>
@@ -186,7 +189,7 @@ export async function restoreBackup(req: AuthRequest, res: Response, next: NextF
       if (transactions.length)
         await tx.transaction.createMany({ data: transactions.map((r: Record<string, unknown>) =>
           cleanRow(r, { id: createId(), userId, assetId: assetIdMap.get(r.assetId as string), dcaPlanId: r.dcaPlanId ? planIdMap.get(r.dcaPlanId as string) ?? null : null })) });
-    });
+    }, { maxWait: 10_000, timeout: 60_000 });
 
     res.json({
       success: true,

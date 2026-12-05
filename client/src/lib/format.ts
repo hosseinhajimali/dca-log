@@ -39,6 +39,12 @@ export function formatDate(dateStr: string): string {
   });
 }
 
+export function formatDateTime(isoStr: string): string {
+  return new Date(isoStr).toLocaleString('en-US', {
+    year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  });
+}
+
 // scheduledTime is stored on the server as UTC "HH:MM".
 // These helpers convert so the UI always shows/accepts the user's local time.
 export function utcTimeToLocal(utcTime: string): string {

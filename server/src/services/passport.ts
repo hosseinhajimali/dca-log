@@ -1,7 +1,7 @@
 import passport from 'passport';
 import { Strategy as GoogleStrategy } from 'passport-google-oauth20';
-import { prisma } from '../lib/prisma';
 import { signToken } from '../middleware/auth';
+import { findOrCreateGoogleUser } from './googleAccount';
 
 const CALLBACK_URL =
   process.env.GOOGLE_CALLBACK_URL ||
@@ -22,41 +22,25 @@ if (googleEnabled) {
         callbackURL: CALLBACK_URL,
       },
       async (_accessToken, _refreshToken, profile, done) => {
-      try {
-        const email = profile.emails?.[0]?.value;
-        if (!email) return done(new Error('No email provided by Google'));
+        try {
+          const email = profile.emails?.[0]?.value;
+          if (!email) return done(null, false);
 
-        // 1. Try to find by googleId first (returning user)
-        let user = await prisma.user.findUnique({ where: { googleId: profile.id } });
+          const verified = profile._json?.email_verified ?? profile.emails?.[0]?.verified;
+          const user = await findOrCreateGoogleUser({
+            googleId: profile.id,
+            email,
+            emailVerified: String(verified) === 'true',
+            name: profile.displayName,
+          });
+          // `false` sends the browser to failureRedirect instead of a raw error.
+          if (!user) return done(null, false);
 
-        if (!user) {
-          // 2. Check if an email/password account exists, if so, link it
-          const existing = await prisma.user.findUnique({ where: { email } });
-
-          if (existing) {
-            user = await prisma.user.update({
-              where: { id: existing.id },
-              data: { googleId: profile.id },
-            });
-          } else {
-            // 3. Brand new user, create account
-            user = await prisma.user.create({
-              data: {
-                email,
-                googleId: profile.id,
-                name: profile.displayName || undefined,
-                // Don't auto-set Google photo, let user pick their avatar
-              },
-            });
-          }
+          return done(null, { userId: user.id, token: signToken(user.id) });
+        } catch (err) {
+          return done(err as Error);
         }
-
-        const token = signToken(user.id);
-        return done(null, { userId: user.id, token });
-      } catch (err) {
-        return done(err as Error);
       }
-    }
     )
   );
 }

@@ -75,3 +75,20 @@ export function findNearestPrice(prices: PriceSeries, targetMs: number): number 
 export function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
+
+const EARLIEST_START = Date.UTC(2000, 0, 1);
+
+/**
+ * Parse a requested simulation range. Returns null for unusable dates. The
+ * bounds keep one request from generating millions of buy dates.
+ */
+export function parseSimulationRange(
+  startDate: string,
+  endDate?: string,
+  now = Date.now(),
+): { startMs: number; endMs: number } | null {
+  const startMs = new Date(startDate).getTime();
+  const endMs = endDate ? new Date(endDate).getTime() : now;
+  if (Number.isNaN(startMs) || Number.isNaN(endMs) || startMs < EARLIEST_START) return null;
+  return { startMs, endMs: Math.min(endMs, now) };
+}

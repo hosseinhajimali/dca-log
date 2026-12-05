@@ -57,3 +57,18 @@ export function useChangePassword() {
     },
   });
 }
+
+export function useDeleteAccount() {
+  const logout = useStore((s) => s.logout);
+  const router = useRouter();
+
+  return useMutation({
+    mutationFn: async (data: { confirmEmail: string; password?: string }) => {
+      await api.delete('/auth/me', { data });
+    },
+    onSuccess: () => {
+      logout();
+      router.replace('/login');
+    },
+  });
+}

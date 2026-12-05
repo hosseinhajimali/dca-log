@@ -1,6 +1,12 @@
 import { Request, Response, NextFunction } from 'express';
+import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { fetchAndCachePrices } from '../services/priceService';
+import { AppError } from '../middleware/errorHandler';
+
+const refreshSchema = z.object({
+  symbols: z.array(z.string().trim().toUpperCase().min(1).max(20)).max(50).optional(),
+});
 
 // ── Fear & Greed in-memory cache ────────────────────────────────────────────
 interface FngEntry { value: string; value_classification: string; timestamp: string; }
@@ -24,7 +30,9 @@ export async function getPrices(req: Request, res: Response, next: NextFunction)
 
 export async function refreshPrices(req: Request, res: Response, next: NextFunction) {
   try {
-    const { symbols } = req.body;
+    const body = refreshSchema.safeParse(req.body ?? {});
+    if (!body.success) return next(new AppError(400, body.error.errors[0].message));
+    const { symbols } = body.data;
     await fetchAndCachePrices(symbols);
     const prices = await prisma.priceCache.findMany(
       symbols?.length ? { where: { symbol: { in: symbols } } } : undefined

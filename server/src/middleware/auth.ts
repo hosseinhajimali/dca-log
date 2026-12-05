@@ -2,10 +2,11 @@ import { Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { AuthRequest } from '../types';
 import { AppError } from './errorHandler';
+import { prisma } from '../lib/prisma';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'dev_secret_change_in_production';
 
-export function requireAuth(req: AuthRequest, _res: Response, next: NextFunction): void {
+export async function requireAuth(req: AuthRequest, _res: Response, next: NextFunction): Promise<void> {
   const authHeader = req.headers.authorization;
 
   if (!authHeader?.startsWith('Bearer ')) {
@@ -14,19 +15,29 @@ export function requireAuth(req: AuthRequest, _res: Response, next: NextFunction
 
   const token = authHeader.split(' ')[1];
 
+  let userId: string | undefined;
   try {
-    const payload = jwt.verify(token, JWT_SECRET) as { userId: string };
-    req.userId = payload.userId;
-    next();
+    userId = (jwt.verify(token, JWT_SECRET) as { userId?: string }).userId;
   } catch {
-    next(new AppError(401, 'Invalid or expired token'));
+    return next(new AppError(401, 'Invalid or expired token'));
   }
+  if (!userId) return next(new AppError(401, 'Invalid or expired token'));
+
+  // A token stays valid for days, so check that its account still exists.
+  try {
+    const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true } });
+    if (!user) return next(new AppError(401, 'Account no longer exists'));
+  } catch (err) {
+    return next(err);
+  }
+
+  req.userId = userId;
+  next();
 }
 
 export async function requireAdmin(req: AuthRequest, _res: Response, next: NextFunction): Promise<void> {
   if (!req.userId) return next(new AppError(401, 'Not authenticated'));
 
-  const { prisma } = await import('../lib/prisma');
   const user = await prisma.user.findUnique({ where: { id: req.userId }, select: { isAdmin: true } });
 
   if (!user?.isAdmin) return next(new AppError(403, 'Admin access required'));

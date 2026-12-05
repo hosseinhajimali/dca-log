@@ -8,7 +8,9 @@ const assetSchema = z.object({
   symbol: z.string().min(1).max(20).toUpperCase(),
   name: z.string().min(1),
   assetType: z.enum(['CRYPTO', 'METAL', 'STOCK', 'ETF', 'OTHER']),
-  coingeckoId: z.string().optional(),
+  coingeckoId: z.string().trim().toLowerCase()
+    .regex(/^[a-z0-9._-]*$/, 'CoinGecko ID may only contain letters, numbers, dots, dashes and underscores')
+    .optional(),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional().nullable(),
   athOverride: z.number().positive().optional().nullable(),
 });

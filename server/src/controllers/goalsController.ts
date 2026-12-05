@@ -1,6 +1,7 @@
 import { Response, NextFunction } from 'express';
 import { prisma } from '../lib/prisma';
 import { AuthRequest } from '../types';
+import { assertOwnsAsset } from '../lib/ownership';
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
@@ -85,7 +86,8 @@ export async function listGoals(req: AuthRequest, res: Response, next: NextFunct
           ? new Date(goal.startDate.getFullYear(), goal.startDate.getMonth(), 1)
           : new Date(now.getFullYear(), now.getMonth() - 11, 1);
         const history: { month: string; invested: number; hit: boolean }[] = [];
-        const cursor = new Date(from);
+        // An absurdly old start date must not turn this into millions of months.
+        const cursor = new Date(Math.max(from.getTime(), Date.UTC(2000, 0, 1)));
         while (cursor <= now) {
           const key = cursor.toISOString().slice(0, 7);
           const invested = monthlyInvested.get(key) ?? 0;
@@ -163,6 +165,8 @@ export async function createGoal(req: AuthRequest, res: Response, next: NextFunc
       return;
     }
 
+    if (assetId) await assertOwnsAsset(userId, assetId);
+
     const goal = await prisma.goal.create({
       data: {
         userId,
@@ -199,6 +203,8 @@ export async function updateGoal(req: AuthRequest, res: Response, next: NextFunc
     }
 
     const { name, notes, assetId, targetQty, targetValue, targetMonthlyAmount, startDate, deadline, isCompleted } = req.body;
+
+    if (assetId) await assertOwnsAsset(userId, assetId);
 
     const goal = await prisma.goal.update({
       where: { id: id as string },

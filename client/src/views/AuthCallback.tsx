@@ -17,9 +17,11 @@ export default function AuthCallback() {
     if (ran.current) return;
     ran.current = true;
 
-    const params = new URLSearchParams(window.location.search);
-    const token = params.get('token');
-    const error = params.get('error');
+    // The server puts the token in the fragment so it never leaves the browser.
+    const token = new URLSearchParams(window.location.hash.slice(1)).get('token');
+    const error = new URLSearchParams(window.location.search).get('error');
+    // Drop it from the address bar and history.
+    if (token) window.history.replaceState(null, '', window.location.pathname);
 
     if (error || !token) {
       router.replace('/login?error=' + (error || 'auth_failed'));

@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { getHistoricalPrices } from '../services/historicalPriceService';
-import { advanceDate, findNearestPrice, round2 } from '../services/simulationUtils';
+import { advanceDate, findNearestPrice, parseSimulationRange, round2 } from '../services/simulationUtils';
 
 // Supported public assets (symbol → display name)
 export const PUBLIC_ASSETS: Record<string, string> = {
@@ -52,8 +52,11 @@ export async function runPublicSimulation(req: Request, res: Response, next: Nex
       return res.status(422).json({ success: false, error: 'No historical price data available.' });
     }
 
-    const startMs = new Date(startDate).getTime();
-    const endMs   = endDate ? new Date(endDate).getTime() : Date.now();
+    const range = parseSimulationRange(startDate, endDate);
+    if (!range) {
+      return res.status(400).json({ success: false, error: 'Invalid date range.' });
+    }
+    const { endMs } = range;
 
     // Generate buy dates
     const buyDates: Date[] = [];
